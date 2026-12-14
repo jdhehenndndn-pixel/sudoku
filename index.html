@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Судоку с точками</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+
+<!-- Главная -->
+<section class="scr" id="home">
+  <h2>Судоку<br>с точками</h2>
+  <div class="sub" id="todayLine"></div>
+
+  <div class="cont hidden" id="contCard">
+    <div class="mini"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <div><b>Продолжить</b><small id="contInfo"></small></div>
+    <div class="go">›</div>
+  </div>
+
+  <div class="card">
+    <div class="lbl">Сложность</div>
+    <div class="chips" id="levels">
+      <button class="chip" data-lv="easy">Лёгкий<small>много цифр</small></button>
+      <button class="chip" data-lv="medium">Средний<small>поменьше цифр</small></button>
+      <button class="chip" data-lv="hard">Сложный<small>мало цифр</small></button>
+      <button class="chip" data-lv="expert">Эксперт<small>почти пустое поле</small></button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="lbl">Точки</div>
+    <div class="seg" id="kind"><button data-k="all">Все показаны</button><button data-k="part">Не все</button></div>
+    <div class="hint" id="kindHint"></div>
+  </div>
+
+  <button class="btn" id="newGame">Новая игра</button>
+
+  <div class="card">
+    <div class="lbl">Настройки</div>
+    <label class="tgl"><span>Спрашивать батарейку до и после игры</span><input type="checkbox" id="setBat"><i></i></label>
+    <label class="tgl"><span>Подсвечивать ошибки</span><input type="checkbox" id="setErr"><i></i></label>
+    <label class="tgl"><span>Показывать таймер</span><input type="checkbox" id="setTimer"><i></i></label>
+  </div>
+</section>
+
+<!-- Игра -->
+<section class="scr hidden" id="game">
+  <div class="ghead">
+    <div class="lv"><span id="gLevel"></span><b id="gKind"></b></div>
+    <button class="timer" id="pauseBtn"><span id="timer">00:00</span><span class="pz" id="pzIcon">❚❚</span></button>
+  </div>
+  <div class="boardwrap">
+    <div class="board" id="board"></div>
+    <div class="paused hidden" id="paused"><b>Пауза</b><button class="btn small" id="resume">Продолжить</button></div>
+  </div>
+  <div class="tools">
+    <button class="tool" id="undo"><span class="ic">↶</span>Отмена</button>
+    <button class="tool" id="erase"><span class="ic">⌫</span>Стереть</button>
+    <button class="tool" id="pencil"><span class="ic">✎</span>Карандаш</button>
+    <button class="tool" id="hint"><span class="ic">?<span class="badge hidden" id="hintBadge"></span></span>Подсказка</button>
+  </div>
+  <div class="pad" id="pad"></div>
+</section>
+
+<!-- Статистика -->
+<section class="scr hidden" id="stats">
+  <h2>Статистика</h2>
+  <div class="tabs" id="period"><span data-p="7">Неделя</span><span data-p="30">Месяц</span><span data-p="0">Всё время</span></div>
+  <div id="statsBody"></div>
+</section>
+
+<!-- Правила -->
+<section class="scr hidden" id="rules">
+  <h2>Правила</h2>
+  <div class="card">
+    <h3>Как в обычном судоку</h3>
+    <p>В каждой строке, столбце и квадрате 3×3 цифры от 1 до 9 встречаются по одному разу.</p>
+  </div>
+  <div class="card">
+    <h3>Точки между клетками</h3>
+    <div class="rules">
+      <div class="rule"><div class="pair"><b>4</b><b>5</b><span class="d w"></span></div>белая — цифры подряд</div>
+      <div class="rule"><div class="pair"><b>3</b><b>6</b><span class="d b"></span></div>чёрная — одна вдвое больше</div>
+    </div>
+    <p class="hint">Пара 1 и 2 подходит под оба правила, поэтому между ними может стоять точка любого цвета.</p>
+  </div>
+  <div class="card">
+    <h3>Все точки показаны</h3>
+    <p>Если между двумя клетками точки нет, значит, цифры там не подряд и не вдвое. Пустое место тоже подсказывает.</p>
+  </div>
+  <div class="card">
+    <h3>Показаны не все точки</h3>
+    <p>Отсутствие точки ничего не значит. Опираться можно только на те точки, что нарисованы.</p>
+  </div>
+  <div class="card">
+    <h3>Удобства</h3>
+    <p>Карандаш ставит маленькие пометки. Когда вписываешь верную цифру, такая же пометка сама убирается из строки, столбца и квадрата. Игра сохраняется сама, можно закрыть и вернуться.</p>
+  </div>
+</section>
+
+<nav class="nav" id="nav">
+  <div data-go="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/></svg>Игра</div>
+  <div data-go="stats"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Статистика</div>
+  <div data-go="rules"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>Правила</div>
+</nav>
+
+<div class="sheet-bg hidden" id="sheet"><div class="sheet" id="sheetBody"></div></div>
+</div>
+<script src="kropki.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
