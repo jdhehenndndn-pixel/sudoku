@@ -7,7 +7,7 @@
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800;900&family=Caveat:wght@700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
 <!-- фактура мелка для Сливки -->
@@ -20,47 +20,43 @@
 
 <!-- Главная -->
 <section class="scr" id="home">
-  <div class="hello" id="hello">привет, Саша</div>
+  <div class="topline"><div class="hello" id="hello">привет, Саша</div><button class="gear" id="gear" aria-label="Настройки">⚙</button></div>
   <h2>Судоку<br>с т<span class="ring"></span>чками</h2>
   <div class="sub" id="todayLine"></div>
 
-  <div style="margin-top:18px">
-    <div class="cont hidden" id="contCard">
-      <div><b>Продолжить</b><small id="contInfo"></small></div>
-      <div class="go">›</div>
-    </div>
-    <div class="card">
-      <div class="lbl">Сложность</div>
-      <div class="chips" id="levels">
-        <button class="chip" data-lv="easy">лёгкий<span class="kd"><i></i></span></button>
-        <button class="chip" data-lv="medium">средний<span class="kd"><i></i><i class="k"></i></span></button>
-        <button class="chip" data-lv="hard">сложный<span class="kd"><i></i><i class="k"></i><i></i></span></button>
-        <button class="chip" data-lv="expert">эксперт<span class="kd"><i></i><i class="k"></i><i></i><i class="k"></i></span></button>
-      </div>
-    </div>
+  <div class="cont hidden" id="contCard">
+    <div><b>Продолжить</b><small id="contInfo"></small></div>
+    <div class="go">›</div>
   </div>
 
-  <div class="card">
-    <div class="lbl">Точки</div>
-    <div class="seg" id="kind"><button data-k="all">все показаны</button><button data-k="part">не все</button></div>
-    <div class="hint" id="kindHint"></div>
+  <div class="lbl">Сложность</div>
+  <div class="chips" id="levels">
+    <button class="chip" data-lv="easy">лёгкий<span class="lvbar"><i class="on"></i><i></i><i></i><i></i></span></button>
+    <button class="chip" data-lv="medium">средний<span class="lvbar"><i class="on"></i><i class="on"></i><i></i><i></i></span></button>
+    <button class="chip" data-lv="hard">сложный<span class="lvbar"><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span></button>
+    <button class="chip" data-lv="expert">эксперт<span class="lvbar"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span></button>
   </div>
 
-  <button class="btn" id="newGame">Новая партия</button>
+  <div class="lbl" style="margin-top:20px">Точки</div>
+  <div class="seg" id="kind"><button data-k="all">все показаны</button><button data-k="part">не все</button></div>
+  <div class="hint" id="kindHint"></div>
 
-  <div class="card">
-    <div class="lbl">Настройки</div>
+  <button class="btn" id="newGame" style="margin-top:22px">Новая партия</button>
+
+  <div class="hidden" id="settingsTpl">
+    <h3>Настройки</h3>
     <label class="tgl"><span>Спрашивать батарейку до и после игры</span><input type="checkbox" id="setBat"><i></i></label>
     <label class="tgl"><span>Подсвечивать конфликты<small>повтор цифры или точка, правило которой нарушено</small></span><input type="checkbox" id="setErr"><i></i></label>
     <label class="tgl"><span>Сверять с ответом<small>строже: красным сразу любая неверная цифра</small></span><input type="checkbox" id="setAns"><i></i></label>
     <label class="tgl"><span>Показывать таймер</span><input type="checkbox" id="setTimer"><i></i></label>
+    <button class="btn" id="setDone" style="margin-top:14px">Готово</button>
   </div>
 </section>
 
 <!-- Игра -->
 <section class="scr hidden" id="game">
   <div class="ghead">
-    <div class="lv"><span id="gLevel"></span><b id="gKind"></b></div>
+    <div class="lv"><span id="gLevel"></span><small id="gKind"></small></div>
     <button class="timer" id="pauseBtn"><span id="timer">00:00</span><span class="pz" id="pzIcon">❚❚</span></button>
   </div>
   <div class="boardpos">
@@ -74,8 +70,10 @@
     <button class="tool" id="undo"><span class="ic">↶</span>назад</button>
     <button class="tool" id="erase"><span class="ic">⌫</span>стереть</button>
     <button class="tool" id="pencil"><span class="ic">✎</span>пометки</button>
+    <button class="tool" id="auto"><span class="ic">⋯</span>кандидаты</button>
     <button class="tool" id="hint"><span class="ic">?<span class="badge hidden" id="hintBadge"></span></span>подсказка</button>
   </div>
+  <div class="penbar hidden" id="penbar">режим пометок: цифры ставятся маленькими</div>
   <div class="pad" id="pad"></div>
   </div>
 </section>
@@ -126,7 +124,7 @@
   </div>
   <div class="card">
     <h3>Удобства</h3>
-    <p>Кнопка «пометки» ставит маленькие цифры-кандидаты. Когда вписываешь верную цифру, такая же пометка сама убирается из строки, столбца и квадрата. Игра сохраняется сама, можно закрыть и вернуться.</p>
+    <p>Кнопка «пометки» ставит маленькие цифры-кандидаты, «кандидаты» расставляет их сразу во все пустые клетки по строке, столбцу и квадрату. Когда вписываешь верную цифру, такая же пометка сама убирается из строки, столбца и квадрата. Игра сохраняется сама, можно закрыть и вернуться.</p>
   </div>
 </section>
 
@@ -138,8 +136,8 @@
 
 <div class="sheet-bg hidden" id="sheet"><div class="sheet" id="sheetBody"></div></div>
 </div>
-<script src="kropki.js?v=5"></script>
-<script src="mascot.js?v=5"></script>
-<script src="app.js?v=5"></script>
+<script src="kropki.js?v=8"></script>
+<script src="mascot.js?v=8"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>

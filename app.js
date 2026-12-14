@@ -115,6 +115,14 @@
   }
   const greet = () => { const h = new Date().getHours(); return (h >= 5 && h < 12 ? 'доброе утро' : h < 17 ? 'добрый день' : h < 23 ? 'добрый вечер' : 'доброй ночи') + ', Саша'; };
 
+  // ---------- настройки: в шторке за шестерёнкой ----------
+  const SET = { bat: $('setBat'), err: $('setErr'), ans: $('setAns'), timer: $('setTimer') }, setTpl = $('settingsTpl');
+  $('gear').onclick = () => {
+    haptic('s'); $('sheetBody').innerHTML = ''; setTpl.classList.remove('hidden'); $('sheetBody').appendChild(setTpl);
+    $('sheet').classList.remove('hidden'); $('sheet').onclick = e => { if (e.target === $('sheet')) closeSheet(); };
+  };
+  $('setDone').onclick = () => closeSheet();
+
   // ---------- главная ----------
   function renderHome() {
     const today = dayOf(now()), done = records.filter(r => dayOf(r.t) === today);
@@ -130,14 +138,15 @@
     document.querySelectorAll('#levels .chip').forEach(c => c.classList.toggle('on', c.dataset.lv === settings.lv));
     document.querySelectorAll('#kind button').forEach(c => c.classList.toggle('on', c.dataset.k === settings.kind));
     $('kindHint').textContent = KIND_HINT[settings.kind];
-    $('setBat').checked = settings.bat; $('setErr').checked = settings.err; $('setAns').checked = settings.ans; $('setTimer').checked = settings.timer;
+    SET.bat.checked = settings.bat; SET.err.checked = settings.err; SET.ans.checked = settings.ans; SET.timer.checked = settings.timer;
+    $('newGame').classList.toggle('ghost', !!game);
   }
   document.querySelectorAll('#levels .chip').forEach(c => (c.onclick = () => { haptic('s'); settings.lv = c.dataset.lv; saveSettings(); renderHome(); }));
   document.querySelectorAll('#kind button').forEach(c => (c.onclick = () => { haptic('s'); settings.kind = c.dataset.k; saveSettings(); renderHome(); }));
-  $('setBat').onchange = e => { settings.bat = e.target.checked; saveSettings(); };
-  $('setErr').onchange = e => { settings.err = e.target.checked; saveSettings(); };
-  $('setAns').onchange = e => { settings.ans = e.target.checked; saveSettings(); };
-  $('setTimer').onchange = e => { settings.timer = e.target.checked; saveSettings(); };
+  SET.bat.onchange = e => { settings.bat = e.target.checked; saveSettings(); };
+  SET.err.onchange = e => { settings.err = e.target.checked; saveSettings(); };
+  SET.ans.onchange = e => { settings.ans = e.target.checked; saveSettings(); };
+  SET.timer.onchange = e => { settings.timer = e.target.checked; saveSettings(); };
   $('contCard').onclick = () => openGame();
   $('newGame').onclick = () => {
     if (game) {
@@ -170,7 +179,7 @@
   function openGame(fresh) {
     if (!game) return;
     sel = -1; undo = []; paused = false; pencil = false;
-    $('pencil').classList.remove('on'); $('pad').classList.remove('pen');
+    $('pencil').classList.remove('on'); $('pad').classList.remove('pen'); $('penbar').classList.add('hidden');
     $('gLevel').textContent = LV[game.lv]; $('gKind').textContent = KIND[game.kind].toLowerCase();
     if (!$('sleepCat').innerHTML) $('sleepCat').innerHTML = Mascot.face('sleepy', 'width:96px');
     buildBoard();
@@ -180,7 +189,7 @@
   }
 
   function buildBoard() {
-    const b = $('board'); b.innerHTML = ''; cells = [];
+    const b = $('board'); b.innerHTML = ''; b.classList.remove('solved'); cells = [];
     for (let i = 0; i < 81; i++) {
       const r = ROW(i), c = COL(i), d = document.createElement('div');
       d.className = 'cell' + (c % 3 === 2 && c < 8 ? ' br' : '') + (r % 3 === 2 && r < 8 ? ' bb' : '') + (c === 8 ? ' lc' : '') + (r === 8 ? ' lr' : '') + (game.giv[i] === '1' ? ' g' : '');
@@ -223,7 +232,8 @@
       let placed = 0; for (let i = 0; i < 81; i++) if (+cur[i] === n && !bad.has(i)) placed++;
       const left = 9 - placed;
       pad[n - 1].innerHTML = n + '<small>' + (left > 0 ? left : '') + '</small>';
-      pad[n - 1].classList.toggle('done', left <= 0);
+      pad[n - 1].classList.toggle('done', left <= 0 && !pencil);
+      pad[n - 1].classList.toggle('noted', pencil && sel >= 0 && !!(game.notes[sel] & (1 << n)));
     }
     $('hintBadge').textContent = game.hints; $('hintBadge').classList.toggle('hidden', !game.hints);
     $('timer').textContent = settings.timer ? fmt(game.sec) : '· · ·';
@@ -267,7 +277,18 @@
     render(); saveGame(); checkDone();
   }
 
-  $('pencil').onclick = () => { pencil = !pencil; $('pencil').classList.toggle('on', pencil); $('pad').classList.toggle('pen', pencil); haptic('s'); };
+  $('pencil').onclick = () => { pencil = !pencil; $('pencil').classList.toggle('on', pencil); $('pad').classList.toggle('pen', pencil); $('penbar').classList.toggle('hidden', !pencil); haptic('s'); render(); };
+  // кандидаты: во все пустые клетки — цифры, которых нет в строке, столбце и квадрате
+  $('auto').onclick = () => {
+    if (!game || paused) return;
+    undo.push({ all: game.notes.slice() });
+    for (let i = 0; i < 81; i++) {
+      if (game.cur[i] !== '0') continue;
+      let m = 0; for (let d = 1; d <= 9; d++) if (!peerCache[i].some(j => +game.cur[j] === d)) m |= 1 << d;
+      game.notes[i] = m;
+    }
+    haptic('i', 'light'); render(); saveGame();
+  };
   $('erase').onclick = () => {
     if (sel < 0 || game.giv[sel] === '1' || paused) return;
     undo.push({ i: sel, v: game.cur[sel], n: game.notes[sel] });
@@ -275,6 +296,7 @@
   };
   $('undo').onclick = () => {
     const u = undo.pop(); if (!u || paused) return;
+    if (u.all) { game.notes = u.all; haptic('s'); render(); saveGame(); return; }
     setCur(u.i, u.v); game.notes[u.i] = u.n;
     if (u.peers) u.peers.forEach(([j, n]) => (game.notes[j] = n));
     sel = u.i; haptic('s'); render(); saveGame();
@@ -322,48 +344,50 @@
     clearTimeout(saveT);
     const g = game; game = null; S.del('cur');
     haptic('n', 'success');
+    // сначала показать собранное поле: мягкая волна по клеткам
+    cells.forEach((c, i) => { c.classList.remove('sel', 'peer', 'same', 'err'); c.style.animationDelay = (ROW(i) + COL(i)) * 40 + 'ms'; });
+    $('board').classList.add('solved');
     const prev = records.filter(r => r.l === g.lv && r.k === g.kind);
     const best = prev.length ? Math.min(...prev.map(r => r.s)) : null;
     const rec = { t: now(), l: g.lv, k: g.kind, s: g.sec, h: g.hints, m: g.mist, b0: g.b0 || 0, b1: 0 };
     const finish = b1 => {
       rec.b1 = b1 || 0; addRecord(rec);
-      // слова на цветах: по тому, как прошла партия
-      const words = ['ты справилась'];
-      if (!g.hints) words.push('и сама, без подсказок'); else words.push('и не сдалась');
-      if (best !== null && g.sec < best) words.push('быстрее, чем раньше'); else if (!prev.length) words.push(`первая на уровне «${LV[g.lv].toLowerCase()}»`); else words.push('и не торопилась');
-      words.push(rec.b0 && rec.b1 > rec.b0 ? 'и стало чуть легче' : 'ты молодец');
-      const fl = ['#A18AA8', '#8EA58C', '#ECB8C2', '#C9BBD0'];
-      const third = best !== null ? `<div><b>${g.sec < best ? '−' + fmtShort(best - g.sec) : fmtShort(best)}</b><small>${g.sec < best ? 'к лучшему' : 'твоё лучшее'}</small></div>` : (settings.err || settings.ans ? `<div><b>${g.mist}</b><small>${plural(g.mist, 'ошибка', 'ошибки', 'ошибок')}</small></div>` : `<div><b>${LV[g.lv].toLowerCase()}</b><small>уровень</small></div>`);
+      const t = settings.timer ? ' за ' + fmt(g.sec) : '';
+      const line = g.hints ? `Решено${t}, ${g.hints} ${plural(g.hints, 'подсказка', 'подсказки', 'подсказок')}` : `Сама, без подсказок${t ? ',' + t : ''}`;
+      const sub = [];
+      if (best !== null && g.sec < best && settings.timer) sub.push(`Быстрее прошлого рекорда на ${fmtShort(best - g.sec)}`);
+      else if (!prev.length) sub.push(`Первая решённая на уровне «${LV[g.lv].toLowerCase()}»`);
+      if (rec.b0 && rec.b1 && rec.b0 !== rec.b1) sub.push(`Батарейка: ${BAT_NAMES[rec.b0]} → ${BAT_NAMES[rec.b1]}`);
+      const fl = (c, z, css) => `<span class="fl" style="${css}">${Mascot.flower(c, z)}</span>`;
       sheet(`<div class="done"><h3>Готово!</h3>
         <div class="bloom">
-          <div class="fl" style="left:0;top:4px">${Mascot.flower(fl[0], 42)}${words[0]}</div>
-          <div class="fl" style="right:0;top:0">${Mascot.flower(fl[1], 38)}${words[1]}</div>
-          <div class="fl" style="left:0;top:168px">${Mascot.flower(fl[2], 36)}${words[2]}</div>
-          <div class="fl" style="right:0;top:176px">${Mascot.flower(fl[3], 40)}${words[3]}</div>
-          <div class="cat">${Mascot.face('happy', 'width:150px;display:block')}${Mascot.paws('width:150px;margin-top:-24px;display:block')}</div>
+          ${fl('#A18AA8', 40, 'left:12%;top:24px')}${fl('#8EA58C', 34, 'right:14%;top:8px')}${fl('#ECB8C2', 30, 'left:20%;top:130px')}${fl('#C9BBD0', 38, 'right:10%;top:118px')}
+          <div class="cat">${Mascot.face('happy', 'width:140px;display:block')}${Mascot.paws('width:140px;margin-top:-22px;display:block')}</div>
         </div>
-        <div class="res"><div><b>${fmt(g.sec)}</b><small>время</small></div><div><b>${g.hints}</b><small>${plural(g.hints, 'подсказка', 'подсказки', 'подсказок')}</small></div>${third}</div>
+        <p class="doneline">${line}</p>${sub.length ? `<p class="donesub">${sub.join('<br>')}</p>` : ''}
         <button class="btn" id="shMore">Ещё одну</button><button class="btn ghost" id="shEnough">На сегодня хватит</button>
         <button class="link" id="shStats">посмотреть итоги</button></div>`, () => show('home'));
       $('shMore').onclick = () => { closeSheet(); show('home'); startNew(); };
       $('shEnough').onclick = () => { closeSheet(); show('home'); if (tg) setTimeout(() => tg.close(), 250); };
       $('shStats').onclick = () => { closeSheet(); show('stats'); };
     };
-    setTimeout(() => (settings.bat ? askBattery(true, finish) : finish(null)), 450);
+    setTimeout(() => (settings.bat ? askBattery(true, finish) : finish(null)), 1600);
   }
 
   // ---------- статистика ----------
   document.querySelectorAll('#period span').forEach(s => (s.onclick = () => { statsPeriod = +s.dataset.p; haptic('s'); renderStats(); }));
 
+  let statsMore = false;
+  const monthStart = () => { const t = new Date(Date.now() - 5 * 3600e3); return Math.floor(new Date(t.getFullYear(), t.getMonth(), 1, 5).getTime() / 1000); };
   function renderStats() {
     document.querySelectorAll('#period span').forEach(s => s.classList.toggle('on', +s.dataset.p === statsPeriod));
-    const from = statsPeriod ? now() - statsPeriod * 86400 : 0;
+    const from = statsPeriod === 30 ? monthStart() : statsPeriod === 7 ? now() - 7 * 86400 : 0;
     const rs = records.filter(r => r.t >= from);
     const body = $('statsBody');
     const month = new Date(Date.now() - 5 * 3600e3).toLocaleString('ru', { month: 'long' });
-    $('statsTitle').textContent = statsPeriod === 30 ? 'Твой ' + month : statsPeriod === 7 ? 'Твоя неделя' : 'Все итоги';
+    $('statsTitle').textContent = statsPeriod === 30 ? 'Твой ' + month : statsPeriod === 7 ? 'Последние 7 дней' : 'Все итоги';
     if (!rs.length) {
-      body.innerHTML = `<div class="empty">${Mascot.face(records.length ? 'calm' : 'curious')}${records.length ? 'За этот период игр нет.<br>Загляни во «всё время».' : 'Здесь появятся графики,<br>когда решишь первую головоломку.'}</div>` + calendarCard();
+      body.innerHTML = `<div class="empty">${Mascot.face(records.length ? 'calm' : 'curious')}${records.length ? 'За этот период партий нет.<br>Загляни во «всё время».' : 'Здесь появятся итоги,<br>когда решишь первую головоломку.'}</div>` + calendarCard();
       return;
     }
     const counts = {}; LV_ORDER.forEach(l => (counts[l] = rs.filter(r => r.l === l).length));
@@ -371,51 +395,58 @@
     const lvRs = rs.filter(r => r.l === statsLevel);
     const best = Math.min(...lvRs.map(r => r.s));
     const clean = Math.round(rs.filter(r => !r.h).length / rs.length * 100);
-    let h = `<div class="kpis">
-      <div class="kpi"><b>${rs.length}</b><small>решено</small></div>
-      <div class="kpi"><b>${fmtShort(best)}</b><small>рекорд · ${LV[statsLevel].toLowerCase()}</small></div>
-      <div class="kpi"><b>${clean}%</b><small>без подсказок</small></div></div>`;
+    let h = '';
 
-    h += `<div class="card"><div class="row"><h3>Время на решение</h3><span class="note">мин:сек</span></div>
-      <div class="minichips">${LV_ORDER.filter(l => counts[l]).map(l => `<span data-l="${l}" class="${l === statsLevel ? 'on' : ''}">${LV[l]}</span>`).join('')}</div>
-      ${lineChart(lvRs.slice(-15))}</div>`;
-
-    const mx = Math.max(...Object.values(counts));
-    h += `<div class="card"><h3>Решено по уровням</h3><div class="bars">${LV_ORDER.map(l => `<div class="b"><span>${LV[l]}</span><span class="t"><i style="width:${counts[l] / mx * 100}%"></i></span><span>${counts[l]}</span></div>`).join('')}</div></div>`;
-
-    h += calendarCard();
-
+    // главное для Саши — помогает ли игра
     const withBat = rs.filter(r => r.b0 && r.b1);
     if (withBat.length) {
       const a0 = withBat.reduce((s, r) => s + r.b0, 0) / withBat.length, a1 = withBat.reduce((s, r) => s + r.b1, 0) / withBat.length;
       const better = withBat.filter(r => r.b1 > r.b0).length;
       const f = x => x.toFixed(1).replace('.', ',');
       const mood = x => Mascot.MOODS[Math.min(4, Math.max(0, Math.round(x) - 1))];
-      h += `<div class="card"><div class="lbl">Батарейка</div><div class="moodrow">
+      h += `<div class="card"><h3>Батарейка до и после</h3><div class="moodrow">
         <div>${Mascot.face(mood(a0))}<b>${f(a0)}</b>до игры</div><span class="arrow">→</span>
         <div>${Mascot.face(mood(a1))}<b>${f(a1)}</b>после</div></div>
-        <div class="handnote">${better ? `в ${better} ${plural(better, 'партии', 'партиях', 'партиях')} из ${withBat.length} после игры стало легче` : 'пока после игры не легче, чем до. это тоже честный ответ'}</div></div>`;
+        <p class="hint" style="text-align:center">${better ? `В ${better} ${plural(better, 'партии', 'партиях', 'партиях')} из ${withBat.length} после игры стало легче.` : 'Пока после игры не легче, чем до.'} Шкала от 1 «совсем без сил» до 5 «хорошо».</p></div>`;
     }
 
-    if (rs.length >= 4) h += todCard(rs);
+    h += `<div class="kpis">
+      <div class="kpi"><b>${rs.length}</b><small>${plural(rs.length, 'решена', 'решено', 'решено')}</small></div>
+      <div class="kpi"><b>${settings.timer ? fmtShort(best) : '—'}</b><small>рекорд · ${LV[statsLevel].toLowerCase()}</small></div>
+      <div class="kpi"><b>${clean}%</b><small>без подсказок</small></div></div>`;
+
+    h += calendarCard();
+
+    h += `<button class="link more" id="statsMore">${statsMore ? 'скрыть подробности' : 'подробнее: время, уровни, время суток'}</button>`;
+    if (statsMore) {
+      if (settings.timer) h += `<div class="card"><div class="row"><h3>Время на решение</h3><span class="note">ниже — быстрее</span></div>
+        <div class="minichips">${LV_ORDER.filter(l => counts[l]).map(l => `<span data-l="${l}" class="${l === statsLevel ? 'on' : ''}">${LV[l]}</span>`).join('')}</div>
+        ${lineChart(lvRs.slice(-15))}</div>`;
+      const mx = Math.max(...Object.values(counts));
+      h += `<div class="card"><h3>Решено по уровням</h3><div class="bars">${LV_ORDER.map(l => `<div class="b"><span>${LV[l]}</span><span class="t"><i style="width:${counts[l] / mx * 100}%"></i></span><span>${counts[l]}</span></div>`).join('')}</div></div>`;
+      if (rs.length >= 4) h += todCard(rs);
+    }
     body.innerHTML = h;
+    $('statsMore').onclick = () => { statsMore = !statsMore; haptic('s'); renderStats(); };
     body.querySelectorAll('.minichips span').forEach(s => (s.onclick = () => { statsLevel = s.dataset.l; haptic('s'); renderStats(); }));
   }
   const plural = (n, a, b, c) => (n % 10 === 1 && n % 100 !== 11 ? a : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? b : c);
 
   function lineChart(rs) {
-    if (rs.length < 2) return `<p class="hint">Нужно хотя бы две игры на этом уровне, чтобы нарисовать график. Пока одна: ${fmtShort(rs[0].s)}.</p>`;
-    const v = rs.map(r => r.s), lo = Math.min(...v), hi = Math.max(...v), pad = Math.max(30, (hi - lo) * 0.15);
-    const a = Math.max(0, lo - pad), b = hi + pad;
-    const X = i => 34 + i * (260 / (v.length - 1)), Y = s => 110 - (s - a) / (b - a) * 95;
+    if (rs.length < 2) return `<p class="hint">Нужно хотя бы две партии на этом уровне, чтобы нарисовать график. Пока одна: ${fmtShort(rs[0].s)}.</p>`;
+    const v = rs.map(r => r.s), lo = Math.min(...v), hi = Math.max(...v);
+    const step = [30, 60, 120, 300, 600, 900, 1800, 3600].find(st => (hi - lo) / st <= 3) || 3600;
+    const a = Math.max(0, Math.floor(lo / step) * step - (lo % step === 0 ? step : 0)), b = Math.ceil(hi / step) * step + (hi % step === 0 ? step : 0);
+    const X = i => 40 + i * (254 / (v.length - 1)), Y = s => 108 - (s - a) / (b - a) * 96;
     const pts = v.map((s, i) => X(i) + ',' + Y(s)).join(' ');
     let g = '';
-    [a + (b - a) * 0.15, a + (b - a) * 0.5, a + (b - a) * 0.85].forEach(s => (g += `<line x1="34" x2="296" y1="${Y(s)}" y2="${Y(s)}" stroke="#E7E3DA"/><text x="0" y="${Y(s) + 4}" font-size="10" font-weight="700" fill="#8E8694">${fmtShort(s)}</text>`));
-    g += `<polygon points="${X(0)},110 ${pts} ${X(v.length - 1)},110" fill="#8EA58C" opacity=".18"/>`;
-    g += `<polyline points="${pts}" fill="none" stroke="#A18AA8" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`;
+    for (let t = a; t <= b; t += step) g += `<line x1="40" x2="296" y1="${Y(t)}" y2="${Y(t)}" style="stroke:var(--line)"/><text x="0" y="${Y(t) + 4}" font-size="10" font-weight="700" style="fill:var(--muted)">${fmtShort(t)}</text>`;
+    g += `<polyline points="${pts}" fill="none" style="stroke:var(--accent2)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`;
     const bi = v.indexOf(Math.min(...v));
-    v.forEach((s, i) => (g += `<circle cx="${X(i)}" cy="${Y(s)}" r="${i === bi ? 4.5 : 2.5}" fill="${i === bi ? '#3F3646' : '#A18AA8'}"/>`));
-    g += `<text x="34" y="127" font-size="10" font-weight="700" fill="#8E8694">${rs.length === 15 ? '15 игр назад' : 'первая'}</text><text x="296" y="127" font-size="10" text-anchor="end" font-weight="700" fill="#8E8694">последняя</text>`;
+    v.forEach((s, i) => (g += `<circle cx="${X(i)}" cy="${Y(s)}" r="${i === bi ? 5 : 2.8}" style="fill:${i === bi ? 'var(--accent)' : 'var(--accent2)'}"/>`));
+    const anc = X(bi) > 262 ? 'end' : X(bi) < 70 ? 'start' : 'middle', ly = Y(v[bi]) > 30 ? Y(v[bi]) - 10 : Y(v[bi]) + 16;
+    g += `<text x="${X(bi)}" y="${ly}" font-size="10" font-weight="800" text-anchor="${anc}" style="fill:var(--accent)">рекорд</text>`;
+    g += `<text x="40" y="127" font-size="10" font-weight="700" style="fill:var(--muted)">${rs.length === 15 ? '15 партий назад' : 'первая'}</text><text x="296" y="127" font-size="10" text-anchor="end" font-weight="700" style="fill:var(--muted)">последняя</text>`;
     return `<svg viewBox="0 0 300 130" width="100%">${g}</svg>`;
   }
 
@@ -428,8 +459,7 @@
     let played = 0;
     for (let d = 1; d <= days; d++) {
       const n = per[y + '-' + (m + 1) + '-' + d] || 0; if (n) played++;
-      const fl = ['#A18AA8', '#8EA58C', '#ECB8C2', '#C9BBD0'][d % 4];
-      h += `<i class="${n ? 'p' : ''} ${d === t.getDate() ? 'today' : ''}">${n ? Mascot.flower(fl, 30, 'transparent') : ''}<span>${d}</span></i>`;
+      h += `<i class="${n ? 'p' : ''} ${d === t.getDate() ? 'today' : ''}" ${n ? `title="${n}"` : ''}>${n ? `<b style="opacity:${Math.min(1, 0.35 + n * 0.22)}">${Mascot.flower('#A18AA8', 30, 'transparent')}</b>` : ''}<span>${d}</span></i>`;
     }
     return `<div class="card"><div class="row"><h3>Дни игры</h3><span class="note">${month}, ${played} ${plural(played, 'день', 'дня', 'дней')}</span></div><div class="cal">${h}</div></div>`;
   }
@@ -445,15 +475,19 @@
     let fastest = ok.length >= 2 ? P.indexOf(ok.reduce((a, b) => (b.ratio < a.ratio ? b : a))) : -1;
     if (fastest >= 0 && P[fastest].ratio > 0.97) fastest = -1;
     const mx = Math.max(...P.map(p => p.n));
-    const cells = P.map((p, i) => `<div><i style="background:color-mix(in srgb, var(--accent) ${p.n ? 15 + p.n / mx * 65 : 0}%, var(--surface2));${p.n / mx > 0.6 ? 'color:#fff' : ''}">${p.n}</i>${names[i]}${i === fastest ? ' ⚡' : ''}</div>`).join('');
-    const note = fastest >= 0 ? `Быстрее всего решаешь: ${names[fastest]} (на ${Math.round((1 - P[fastest].ratio) * 100)}% быстрее твоего обычного)` : 'Сколько игр в какое время суток';
+    const cells = P.map((p, i) => `<div><i class="${i === fastest ? 'fast' : ''}" style="background:color-mix(in srgb, var(--accent) ${p.n ? 12 + p.n / mx * 40 : 0}%, var(--surface2))">${p.n}</i>${names[i]}</div>`).join('');
+    const when = ['утром', 'днём', 'вечером', 'ночью'];
+    const note = fastest >= 0 ? `Быстрее всего у тебя получается ${when[fastest]}.` : 'Сколько партий в какое время суток.';
     return `<div class="card"><h3>Когда играешь</h3><div class="tod">${cells}</div><p class="hint">${note}</p></div>`;
   }
 
   // ---------- старт ----------
+  // тема пока только светлая (тёмную Саша решила не делать сейчас)
+  function applyTheme() { if (tg) try { tg.setHeaderColor('#FFFFF0'); tg.setBackgroundColor('#FFFFF0'); } catch (e) {} }
+  applyTheme();
   if (tg) {
     tg.ready(); tg.expand();
-    try { tg.setHeaderColor('#FFFFF0'); tg.setBackgroundColor('#FFFFF0'); if (tg.disableVerticalSwipes) tg.disableVerticalSwipes(); } catch (e) {}
+    try { if (tg.disableVerticalSwipes) tg.disableVerticalSwipes(); } catch (e) {}
     tg.BackButton.onClick(() => show('home'));
   }
   load().then(() => show('home'));
