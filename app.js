@@ -104,20 +104,25 @@
   }
   const closeSheet = () => $('sheet').classList.add('hidden');
 
-  function askBattery(title, cb) {
-    const names = ['', 'пусто', 'мало', 'так себе', 'норм', 'полная'];
-    sheet(`<h3>${title}</h3><p>Одно нажатие. Потом в статистике будет видно, помогает ли игра.</p>
-      <div class="batpick">${[1, 2, 3, 4, 5].map(n => `<button data-b="${n}">${n}<small>${names[n]}</small></button>`).join('')}</div>
-      <button class="btn ghost" data-b="0">Пропустить</button>`, () => cb(null));
+  const BAT_NAMES = ['', 'совсем без сил', 'грустно', 'так себе', 'спокойно', 'хорошо'];
+  function askBattery(after, cb) {
+    sheet(`<div class="ask"><div class="bubble">${after ? 'а теперь как ты?' : 'как ты сейчас?'}</div>
+      ${Mascot.face('curious', 'width:120px')}
+      <div class="faces">${[1, 2, 3, 4, 5].map(n => `<button data-b="${n}">${Mascot.face(Mascot.MOODS[n - 1])}${BAT_NAMES[n]}</button>`).join('')}</div>
+      <p class="hint" style="text-align:center">${after ? 'Сравню с тем, что было до игры.' : 'Отмечу перед игрой и после. Потом станет видно, помогает ли судоку.'}</p>
+      <button class="btn ghost" data-b="0" style="margin-top:12px">Пропустить</button></div>`, () => cb(null));
     $('sheetBody').querySelectorAll('[data-b]').forEach(b => (b.onclick = () => { haptic('s'); closeSheet(); cb(+b.dataset.b || null); }));
   }
+  const greet = () => { const h = new Date().getHours(); return (h >= 5 && h < 12 ? 'доброе утро' : h < 17 ? 'добрый день' : h < 23 ? 'добрый вечер' : 'доброй ночи') + ', Саша'; };
 
   // ---------- главная ----------
   function renderHome() {
     const today = dayOf(now()), done = records.filter(r => dayOf(r.t) === today);
+    $('hello').textContent = greet();
+    if (!$('homeCat').innerHTML) $('homeCat').innerHTML = Mascot.peek('curious', 92, 20);
     $('todayLine').textContent = done.length
       ? `Сегодня решено: ${done.length} · последняя за ${fmtShort(done[done.length - 1].s)}`
-      : records.length ? 'Сегодня ещё не играла' : 'Первая игра впереди';
+      : records.length ? 'Сегодня ещё не играла' : 'Первая партия впереди';
     if (game) {
       const filled = game.cur.split('').filter(x => x !== '0').length;
       $('contInfo').textContent = `${LV[game.lv]} · ${fmt(game.sec)} · заполнено ${Math.round(filled / 81 * 100)}%`;
@@ -155,18 +160,20 @@
         closeSheet(); saveGame(true); openGame(true);
       }, 60);
     };
-    settings.bat ? askBattery('Как батарейка перед игрой?', go) : go(null);
+    settings.bat ? askBattery(false, go) : go(null);
   }
 
   // ---------- игра ----------
-  let sel = -1, pencil = false, undo = [], paused = false, cells = [], peerCache = [];
+  let sel = -1, pencil = false, undo = [], paused = false, cells = [], dots = [], peerCache = [];
   for (let i = 0; i < 81; i++) peerCache[i] = peers(i);
 
   function openGame(fresh) {
     if (!game) return;
     sel = -1; undo = []; paused = false; pencil = false;
     $('pencil').classList.remove('on'); $('pad').classList.remove('pen');
-    $('gLevel').textContent = LV[game.lv]; $('gKind').textContent = KIND[game.kind];
+    $('gLevel').textContent = LV[game.lv]; $('gKind').textContent = KIND[game.kind].toLowerCase();
+    if (!$('gameCat').innerHTML) $('gameCat').innerHTML = Mascot.peek('calm', 58, 18);
+    if (!$('sleepCat').innerHTML) $('sleepCat').innerHTML = Mascot.face('sleepy', 'width:96px');
     buildBoard();
     show('game');
     render();
@@ -181,23 +188,35 @@
       d.onclick = () => { sel = i; haptic('s'); render(); };
       b.appendChild(d); cells.push(d);
     }
-    const dot = (t, x, y) => { const s = document.createElement('span'); s.className = 'd ' + t; s.style.left = x * 100 + '%'; s.style.top = y * 100 + '%'; b.appendChild(s); };
-    for (let r = 0; r < 9; r++) for (let c = 0; c < 8; c++) { const t = game.h[r * 8 + c]; if (t !== '.') dot(t, (c + 1) / 9, (r + 0.5) / 9); }
-    for (let r = 0; r < 8; r++) for (let c = 0; c < 9; c++) { const t = game.v[r * 9 + c]; if (t !== '.') dot(t, (c + 0.5) / 9, (r + 1) / 9); }
+    dots = [];
+    const dot = (t, x, y, a, c2) => { const s = document.createElement('span'); s.className = 'd ' + t; s.style.left = x * 100 + '%'; s.style.top = y * 100 + '%'; b.appendChild(s); dots.push({ el: s, a, b: c2, T: t === 'w' ? 0 : 1 }); };
+    for (let r = 0; r < 9; r++) for (let c = 0; c < 8; c++) { const t = game.h[r * 8 + c]; if (t !== '.') dot(t, (c + 1) / 9, (r + 0.5) / 9, r * 9 + c, r * 9 + c + 1); }
+    for (let r = 0; r < 8; r++) for (let c = 0; c < 9; c++) { const t = game.v[r * 9 + c]; if (t !== '.') dot(t, (c + 0.5) / 9, (r + 1) / 9, r * 9 + c, r * 9 + c + 9); }
     const p = $('pad'); p.innerHTML = '';
     for (let d = 1; d <= 9; d++) { const btn = document.createElement('button'); btn.onclick = () => put(d); p.appendChild(btn); }
   }
 
   function render() {
     const cur = game.cur, sv = sel >= 0 ? +cur[sel] : 0;
+    // ошибки: неверная цифра (по решению), цифра, с которой она спорит (по правилам), нарушенная точка
+    const wrong = new Set(), conf = new Set();
+    if (settings.err) {
+      for (let i = 0; i < 81; i++) {
+        const v = +cur[i]; if (!v) continue;
+        if (game.giv[i] !== '1' && v !== +game.sol[i]) wrong.add(i);
+        for (const j of peerCache[i]) if (+cur[j] === v) { conf.add(i); conf.add(j); }
+      }
+    }
+    for (const dt of dots) { const a = +cur[dt.a], b = +cur[dt.b]; dt.el.classList.toggle('bad', settings.err && !!a && !!b && !Kropki.ok(a, b, dt.T)); }
     for (let i = 0; i < 81; i++) {
       const d = cells[i], v = +cur[i];
-      const inPeer = sel >= 0 && (ROW(i) === ROW(sel) || COL(i) === COL(sel) || BOX(i) === BOX(sel));
+      const inPeer = sel >= 0 && i !== sel && (ROW(i) === ROW(sel) || COL(i) === COL(sel) || BOX(i) === BOX(sel));
       d.classList.toggle('sel', i === sel);
-      d.classList.toggle('same', i !== sel && sv > 0 && v === sv);
-      d.classList.toggle('hl', i !== sel && !(sv > 0 && v === sv) && inPeer);
-      d.classList.toggle('err', settings.err && v > 0 && game.giv[i] !== '1' && v !== +game.sol[i]);
-      if (v) { if (d.textContent !== String(v) || d.firstChild && d.firstChild.nodeType !== 3) d.textContent = v; }
+      d.classList.toggle('peer', inPeer);
+      d.classList.toggle('err', wrong.has(i));
+      d.classList.toggle('conf', conf.has(i) && !wrong.has(i));
+      d.classList.toggle('same', i !== sel && sv > 0 && v === sv && !wrong.has(i) && !conf.has(i));
+      if (v) { const h = `<span class="v">${v}</span>`; if (d.innerHTML !== h) d.innerHTML = h; }
       else if (game.notes[i]) {
         let h = '<div class="notes">'; for (let n = 1; n <= 9; n++) h += '<i>' + (game.notes[i] & (1 << n) ? n : '') + '</i>'; d.innerHTML = h + '</div>';
       } else d.textContent = '';
@@ -301,17 +320,29 @@
     const rec = { t: now(), l: g.lv, k: g.kind, s: g.sec, h: g.hints, m: g.mist, b0: g.b0 || 0, b1: 0 };
     const finish = b1 => {
       rec.b1 = b1 || 0; addRecord(rec);
-      let line = 'Решено. Ты молодец.';
-      if (best !== null && g.sec < best) line = `Новый лучший результат на уровне «${LV[g.lv]}»: быстрее на ${fmtShort(best - g.sec)}.`;
-      else if (!prev.length) line = `Первая решённая на уровне «${LV[g.lv]}».`;
-      if (rec.b0 && rec.b1) line += rec.b1 > rec.b0 ? ` Батарейка: ${rec.b0} → ${rec.b1}.` : '';
-      sheet(`<h3>Готово</h3><p>${line}</p>
-        <div class="res"><div><b>${fmt(g.sec)}</b><small>время</small></div><div><b>${g.hints}</b><small>подсказок</small></div><div><b>${g.mist}</b><small>ошибок</small></div></div>
-        <button class="btn" id="shMore">Ещё одну</button><button class="btn ghost" id="shStats">Статистика</button>`, () => show('home'));
+      // слова на цветах: по тому, как прошла партия
+      const words = ['ты справилась'];
+      if (!g.hints) words.push('и сама, без подсказок'); else words.push('и не сдалась');
+      if (best !== null && g.sec < best) words.push('быстрее, чем раньше'); else if (!prev.length) words.push(`первая на уровне «${LV[g.lv].toLowerCase()}»`); else words.push('и не торопилась');
+      words.push(rec.b0 && rec.b1 > rec.b0 ? 'и стало чуть легче' : 'ты молодец');
+      const fl = ['#A18AA8', '#8EA58C', '#ECB8C2', '#C9BBD0'];
+      const third = best !== null ? `<div><b>${g.sec < best ? '−' + fmtShort(best - g.sec) : fmtShort(best)}</b><small>${g.sec < best ? 'к лучшему' : 'твоё лучшее'}</small></div>` : `<div><b>${g.mist}</b><small>ошибок</small></div>`;
+      sheet(`<div class="done"><h3>Готово!</h3>
+        <div class="bloom">
+          <div class="fl" style="left:0;top:4px">${Mascot.flower(fl[0], 42)}${words[0]}</div>
+          <div class="fl" style="right:0;top:0">${Mascot.flower(fl[1], 38)}${words[1]}</div>
+          <div class="fl" style="left:0;top:168px">${Mascot.flower(fl[2], 36)}${words[2]}</div>
+          <div class="fl" style="right:0;top:176px">${Mascot.flower(fl[3], 40)}${words[3]}</div>
+          <div class="cat">${Mascot.face('happy', 'width:150px;display:block')}${Mascot.paws('width:150px;margin-top:-24px;display:block')}</div>
+        </div>
+        <div class="res"><div><b>${fmt(g.sec)}</b><small>время</small></div><div><b>${g.hints}</b><small>подсказок</small></div>${third}</div>
+        <button class="btn" id="shMore">Ещё одну</button><button class="btn ghost" id="shEnough">На сегодня хватит</button>
+        <button class="link" id="shStats">посмотреть итоги</button></div>`, () => show('home'));
       $('shMore').onclick = () => { closeSheet(); show('home'); startNew(); };
+      $('shEnough').onclick = () => { closeSheet(); show('home'); if (tg) setTimeout(() => tg.close(), 250); };
       $('shStats').onclick = () => { closeSheet(); show('stats'); };
     };
-    setTimeout(() => (settings.bat ? askBattery('Как батарейка после игры?', finish) : finish(null)), 450);
+    setTimeout(() => (settings.bat ? askBattery(true, finish) : finish(null)), 450);
   }
 
   // ---------- статистика ----------
@@ -322,8 +353,10 @@
     const from = statsPeriod ? now() - statsPeriod * 86400 : 0;
     const rs = records.filter(r => r.t >= from);
     const body = $('statsBody');
+    const month = new Date(Date.now() - 5 * 3600e3).toLocaleString('ru', { month: 'long' });
+    $('statsTitle').textContent = statsPeriod === 30 ? 'Твой ' + month : statsPeriod === 7 ? 'Твоя неделя' : 'Все итоги';
     if (!rs.length) {
-      body.innerHTML = `<div class="empty">${records.length ? 'За этот период игр нет.<br>Загляни во «Всё время».' : 'Здесь появятся графики,<br>когда решишь первую головоломку.'}</div>` + calendarCard();
+      body.innerHTML = `<div class="empty">${Mascot.face(records.length ? 'calm' : 'curious')}${records.length ? 'За этот период игр нет.<br>Загляни во «всё время».' : 'Здесь появятся графики,<br>когда решишь первую головоломку.'}</div>` + calendarCard();
       return;
     }
     const counts = {}; LV_ORDER.forEach(l => (counts[l] = rs.filter(r => r.l === l).length));
@@ -331,10 +364,10 @@
     const lvRs = rs.filter(r => r.l === statsLevel);
     const best = Math.min(...lvRs.map(r => r.s));
     const clean = Math.round(rs.filter(r => !r.h).length / rs.length * 100);
-    let h = `<div class="kpis">
+    let h = `<div class="peek" style="margin-top:50px">${Mascot.peek('happy', 70, 10)}<div class="kpis">
       <div class="kpi"><b>${rs.length}</b><small>решено</small></div>
       <div class="kpi"><b>${fmtShort(best)}</b><small>лучшее, ${LV[statsLevel].toLowerCase()}</small></div>
-      <div class="kpi"><b>${clean}%</b><small>без подсказок</small></div></div>`;
+      <div class="kpi"><b>${clean}%</b><small>без подсказок</small></div></div></div>`;
 
     h += `<div class="card"><div class="row"><h3>Время на решение</h3><span class="note">мин:сек</span></div>
       <div class="minichips">${LV_ORDER.filter(l => counts[l]).map(l => `<span data-l="${l}" class="${l === statsLevel ? 'on' : ''}">${LV[l]}</span>`).join('')}</div>
@@ -350,10 +383,11 @@
       const a0 = withBat.reduce((s, r) => s + r.b0, 0) / withBat.length, a1 = withBat.reduce((s, r) => s + r.b1, 0) / withBat.length;
       const better = withBat.filter(r => r.b1 > r.b0).length;
       const f = x => x.toFixed(1).replace('.', ',');
-      h += `<div class="card"><h3>Батарейка до и после</h3><div class="bat">
-        <div><b>${f(a0)}</b><i style="height:${a0 / 5 * 70}%;background:var(--accent3)"></i>до игры</div>
-        <div><b>${f(a1)}</b><i style="height:${a1 / 5 * 70}%;background:var(--accent)"></i>после</div>
-        <div class="txt">${better ? `В ${better} ${plural(better, 'игре', 'играх', 'играх')} из ${withBat.length} после судоку стало легче` : `Пока батарейка после игры не выше, чем до. Это тоже честный ответ.`}</div></div></div>`;
+      const mood = x => Mascot.MOODS[Math.min(4, Math.max(0, Math.round(x) - 1))];
+      h += `<div class="card"><div class="lbl">Батарейка</div><div class="moodrow">
+        <div>${Mascot.face(mood(a0))}<b>${f(a0)}</b>до игры</div><span class="arrow">→</span>
+        <div>${Mascot.face(mood(a1))}<b>${f(a1)}</b>после</div></div>
+        <div class="handnote">${better ? `в ${better} ${plural(better, 'партии', 'партиях', 'партиях')} из ${withBat.length} после игры стало легче` : 'пока после игры не легче, чем до. это тоже честный ответ'}</div></div>`;
     }
 
     if (rs.length >= 4) h += todCard(rs);
@@ -369,12 +403,12 @@
     const X = i => 34 + i * (260 / (v.length - 1)), Y = s => 110 - (s - a) / (b - a) * 95;
     const pts = v.map((s, i) => X(i) + ',' + Y(s)).join(' ');
     let g = '';
-    [a + (b - a) * 0.15, a + (b - a) * 0.5, a + (b - a) * 0.85].forEach(s => (g += `<line x1="34" x2="296" y1="${Y(s)}" y2="${Y(s)}" stroke="#CBD1CE"/><text x="0" y="${Y(s) + 4}" font-size="10" fill="#6F7A7C">${fmtShort(s)}</text>`));
-    g += `<polygon points="${X(0)},110 ${pts} ${X(v.length - 1)},110" fill="#5B787F" opacity=".15"/>`;
-    g += `<polyline points="${pts}" fill="none" stroke="#5B787F" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`;
+    [a + (b - a) * 0.15, a + (b - a) * 0.5, a + (b - a) * 0.85].forEach(s => (g += `<line x1="34" x2="296" y1="${Y(s)}" y2="${Y(s)}" stroke="#E7E3DA"/><text x="0" y="${Y(s) + 4}" font-size="10" font-weight="700" fill="#8E8694">${fmtShort(s)}</text>`));
+    g += `<polygon points="${X(0)},110 ${pts} ${X(v.length - 1)},110" fill="#8EA58C" opacity=".18"/>`;
+    g += `<polyline points="${pts}" fill="none" stroke="#A18AA8" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`;
     const bi = v.indexOf(Math.min(...v));
-    v.forEach((s, i) => (g += `<circle cx="${X(i)}" cy="${Y(s)}" r="${i === bi ? 4.5 : 2.5}" fill="${i === bi ? '#2E4247' : '#5B787F'}"/>`));
-    g += `<text x="34" y="127" font-size="10" fill="#6F7A7C">${rs.length === 15 ? '15 игр назад' : 'первая'}</text><text x="296" y="127" font-size="10" text-anchor="end" fill="#6F7A7C">последняя</text>`;
+    v.forEach((s, i) => (g += `<circle cx="${X(i)}" cy="${Y(s)}" r="${i === bi ? 4.5 : 2.5}" fill="${i === bi ? '#3F3646' : '#A18AA8'}"/>`));
+    g += `<text x="34" y="127" font-size="10" font-weight="700" fill="#8E8694">${rs.length === 15 ? '15 игр назад' : 'первая'}</text><text x="296" y="127" font-size="10" text-anchor="end" font-weight="700" fill="#8E8694">последняя</text>`;
     return `<svg viewBox="0 0 300 130" width="100%">${g}</svg>`;
   }
 
@@ -387,8 +421,8 @@
     let played = 0;
     for (let d = 1; d <= days; d++) {
       const n = per[y + '-' + (m + 1) + '-' + d] || 0; if (n) played++;
-      const st = n ? `background:color-mix(in srgb, var(--accent) ${Math.min(90, 25 + n * 20)}%, var(--surface2));color:#fff` : '';
-      h += `<i class="${d === t.getDate() ? 'today' : ''}" style="${st}">${d}</i>`;
+      const fl = ['#A18AA8', '#8EA58C', '#ECB8C2', '#C9BBD0'][d % 4];
+      h += `<i class="${n ? 'p' : ''} ${d === t.getDate() ? 'today' : ''}">${n ? Mascot.flower(fl, 30, 'transparent') : ''}<span>${d}</span></i>`;
     }
     return `<div class="card"><div class="row"><h3>Дни игры</h3><span class="note">${month}, ${played} ${plural(played, 'день', 'дня', 'дней')}</span></div><div class="cal">${h}</div></div>`;
   }
@@ -412,7 +446,7 @@
   // ---------- старт ----------
   if (tg) {
     tg.ready(); tg.expand();
-    try { tg.setHeaderColor('#E9ECEA'); tg.setBackgroundColor('#E9ECEA'); if (tg.disableVerticalSwipes) tg.disableVerticalSwipes(); } catch (e) {}
+    try { tg.setHeaderColor('#FFFFF0'); tg.setBackgroundColor('#FFFFF0'); if (tg.disableVerticalSwipes) tg.disableVerticalSwipes(); } catch (e) {}
     tg.BackButton.onClick(() => show('home'));
   }
   load().then(() => show('home'));

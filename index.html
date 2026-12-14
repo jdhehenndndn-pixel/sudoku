@@ -6,40 +6,48 @@
 <title>Судоку с точками</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800;900&family=Caveat:wght@700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
+<!-- фактура мелка для Сливки -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <filter id="fur" x="-20%" y="-20%" width="140%" height="140%"><feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="3" result="t"/><feDisplacementMap in="SourceGraphic" in2="t" scale="7" xChannelSelector="R" yChannelSelector="G" result="d"/><feTurbulence type="fractalNoise" baseFrequency="1.9" numOctaves="1" seed="7" result="g"/><feColorMatrix in="g" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -1.9 1.9" result="ga"/><feComposite in="d" in2="ga" operator="in"/></filter>
+  <filter id="grain" x="-20%" y="-20%" width="140%" height="140%"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="9" result="t"/><feDisplacementMap in="SourceGraphic" in2="t" scale="2.5" xChannelSelector="R" yChannelSelector="G" result="d"/><feTurbulence type="fractalNoise" baseFrequency="2.2" numOctaves="1" seed="4" result="g"/><feColorMatrix in="g" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -1.7 1.85" result="ga"/><feComposite in="d" in2="ga" operator="in"/></filter>
+</defs></svg>
+
 <div id="app">
 
 <!-- Главная -->
 <section class="scr" id="home">
-  <h2>Судоку<br>с точками</h2>
+  <div class="hello" id="hello">привет, Саша</div>
+  <h2>Судоку<br>с т<span class="ring"></span>чками</h2>
   <div class="sub" id="todayLine"></div>
 
-  <div class="cont hidden" id="contCard">
-    <div class="mini"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-    <div><b>Продолжить</b><small id="contInfo"></small></div>
-    <div class="go">›</div>
-  </div>
-
-  <div class="card">
-    <div class="lbl">Сложность</div>
-    <div class="chips" id="levels">
-      <button class="chip" data-lv="easy">Лёгкий<small>много цифр</small></button>
-      <button class="chip" data-lv="medium">Средний<small>поменьше цифр</small></button>
-      <button class="chip" data-lv="hard">Сложный<small>мало цифр</small></button>
-      <button class="chip" data-lv="expert">Эксперт<small>почти пустое поле</small></button>
+  <div class="peek" style="margin-top:58px">
+    <span id="homeCat"></span>
+    <div class="cont hidden" id="contCard">
+      <div><b>Продолжить</b><small id="contInfo"></small></div>
+      <div class="go">›</div>
+    </div>
+    <div class="card">
+      <div class="lbl">Сложность</div>
+      <div class="chips" id="levels">
+        <button class="chip" data-lv="easy">лёгкий<span class="kd"><i></i></span></button>
+        <button class="chip" data-lv="medium">средний<span class="kd"><i></i><i class="k"></i></span></button>
+        <button class="chip" data-lv="hard">сложный<span class="kd"><i></i><i class="k"></i><i></i></span></button>
+        <button class="chip" data-lv="expert">эксперт<span class="kd"><i></i><i class="k"></i><i></i><i class="k"></i></span></button>
+      </div>
     </div>
   </div>
 
   <div class="card">
     <div class="lbl">Точки</div>
-    <div class="seg" id="kind"><button data-k="all">Все показаны</button><button data-k="part">Не все</button></div>
+    <div class="seg" id="kind"><button data-k="all">все показаны</button><button data-k="part">не все</button></div>
     <div class="hint" id="kindHint"></div>
   </div>
 
-  <button class="btn" id="newGame">Новая игра</button>
+  <button class="btn" id="newGame">Новая партия</button>
 
   <div class="card">
     <div class="lbl">Настройки</div>
@@ -55,23 +63,26 @@
     <div class="lv"><span id="gLevel"></span><b id="gKind"></b></div>
     <button class="timer" id="pauseBtn"><span id="timer">00:00</span><span class="pz" id="pzIcon">❚❚</span></button>
   </div>
-  <div class="boardwrap">
-    <div class="board" id="board"></div>
-    <div class="paused hidden" id="paused"><b>Пауза</b><button class="btn small" id="resume">Продолжить</button></div>
+  <div class="peek" style="margin-top:40px">
+    <span id="gameCat"></span>
+    <div class="boardwrap">
+      <div class="board" id="board"></div>
+      <div class="paused hidden" id="paused"><span id="sleepCat"></span><b>пауза</b><button class="btn small" id="resume">Продолжить</button></div>
+    </div>
   </div>
   <div class="tools">
-    <button class="tool" id="undo"><span class="ic">↶</span>Отмена</button>
-    <button class="tool" id="erase"><span class="ic">⌫</span>Стереть</button>
-    <button class="tool" id="pencil"><span class="ic">✎</span>Карандаш</button>
-    <button class="tool" id="hint"><span class="ic">?<span class="badge hidden" id="hintBadge"></span></span>Подсказка</button>
+    <button class="tool" id="undo"><span class="ic">↶</span>назад</button>
+    <button class="tool" id="erase"><span class="ic">⌫</span>стереть</button>
+    <button class="tool" id="pencil"><span class="ic">✎</span>пометки</button>
+    <button class="tool" id="hint"><span class="ic">?<span class="badge hidden" id="hintBadge"></span></span>подсказка</button>
   </div>
   <div class="pad" id="pad"></div>
 </section>
 
 <!-- Статистика -->
 <section class="scr hidden" id="stats">
-  <h2>Статистика</h2>
-  <div class="tabs" id="period"><span data-p="7">Неделя</span><span data-p="30">Месяц</span><span data-p="0">Всё время</span></div>
+  <h2 id="statsTitle">Итоги</h2>
+  <div class="tabs" id="period"><span data-p="7">неделя</span><span data-p="30">месяц</span><span data-p="0">всё время</span></div>
   <div id="statsBody"></div>
 </section>
 
@@ -99,20 +110,35 @@
     <p>Отсутствие точки ничего не значит. Опираться можно только на те точки, что нарисованы.</p>
   </div>
   <div class="card">
+    <h3>Что значат цвета на поле</h3>
+    <div class="legend">
+      <span><i class="lg" style="background:var(--sel-bg);box-shadow:inset 0 0 0 2px var(--sel)">5</i>клетка, где ты сейчас</span>
+      <span><i class="lg" style="background:var(--peer)">&nbsp;</i>её строка, столбец и квадрат</span>
+      <span><i class="lg"><span style="width:21px;height:21px;border-radius:50%;box-shadow:0 0 0 1.8px var(--same);display:grid;place-items:center">7</span></i>такие же цифры</span>
+      <span><i class="lg" style="background:var(--err-bg);color:var(--err);text-decoration:underline wavy var(--err)">3</i>ошибка</span>
+      <span><i class="lg"><span style="width:21px;height:21px;border-radius:50%;box-shadow:0 0 0 1.8px var(--err);color:var(--err);display:grid;place-items:center">3</span></i>цифра, с которой ошибка спорит</span>
+      <span><i class="lg"><span class="d b" style="position:static;transform:none;background:var(--err)"></span></i>точка, правило которой нарушено</span>
+      <span><i class="lg" style="font-weight:900">4</i>цифра, данная с начала</span>
+      <span><i class="lg" style="font-weight:500;color:var(--mine)">4</i>цифра, которую вписала ты</span>
+    </div>
+    <p class="hint">Подсветку ошибок можно выключить в настройках на главной.</p>
+  </div>
+  <div class="card">
     <h3>Удобства</h3>
     <p>Карандаш ставит маленькие пометки. Когда вписываешь верную цифру, такая же пометка сама убирается из строки, столбца и квадрата. Игра сохраняется сама, можно закрыть и вернуться.</p>
   </div>
 </section>
 
 <nav class="nav" id="nav">
-  <div data-go="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/></svg>Игра</div>
-  <div data-go="stats"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Статистика</div>
-  <div data-go="rules"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>Правила</div>
+  <div data-go="home">игра</div>
+  <div data-go="stats">итоги</div>
+  <div data-go="rules">правила</div>
 </nav>
 
 <div class="sheet-bg hidden" id="sheet"><div class="sheet" id="sheetBody"></div></div>
 </div>
-<script src="kropki.js"></script>
-<script src="app.js"></script>
+<script src="kropki.js?v=3"></script>
+<script src="mascot.js?v=3"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>
