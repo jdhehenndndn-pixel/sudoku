@@ -36,7 +36,7 @@
   };
   const parse = (s, d) => { try { return s ? JSON.parse(s) : d; } catch (e) { return d; } };
 
-  let settings = { bat: true, err: true, timer: true, lv: 'medium', kind: 'all' };
+  let settings = { bat: true, err: true, ans: false, timer: true, lv: 'medium', kind: 'all' };
   let chunks = {};      // ключ r_ГГГГММ_n -> массив записей
   let records = [];     // {t, l, k, s, h, m, b0, b1}
   let game = null;      // текущая игра
@@ -66,6 +66,7 @@
     if (!game) return;
     clearTimeout(saveT);
     const doSave = () => {
+      if (!game) return;
       const g = Object.assign({}, game); delete g.undo;
       S.set('cur', JSON.stringify(g));
     };
@@ -107,10 +108,9 @@
   const BAT_NAMES = ['', 'совсем без сил', 'грустно', 'так себе', 'спокойно', 'хорошо'];
   function askBattery(after, cb) {
     sheet(`<div class="ask"><div class="bubble">${after ? 'а теперь как ты?' : 'как ты сейчас?'}</div>
-      ${Mascot.face('curious', 'width:120px')}
       <div class="faces">${[1, 2, 3, 4, 5].map(n => `<button data-b="${n}">${Mascot.face(Mascot.MOODS[n - 1])}${BAT_NAMES[n]}</button>`).join('')}</div>
       <p class="hint" style="text-align:center">${after ? 'Сравню с тем, что было до игры.' : 'Отмечу перед игрой и после. Потом станет видно, помогает ли судоку.'}</p>
-      <button class="btn ghost" data-b="0" style="margin-top:12px">Пропустить</button></div>`, () => cb(null));
+      <button class="link" data-b="0">пропустить</button></div>`, () => cb(null));
     $('sheetBody').querySelectorAll('[data-b]').forEach(b => (b.onclick = () => { haptic('s'); closeSheet(); cb(+b.dataset.b || null); }));
   }
   const greet = () => { const h = new Date().getHours(); return (h >= 5 && h < 12 ? 'доброе утро' : h < 17 ? 'добрый день' : h < 23 ? 'добрый вечер' : 'доброй ночи') + ', Саша'; };
@@ -119,7 +119,6 @@
   function renderHome() {
     const today = dayOf(now()), done = records.filter(r => dayOf(r.t) === today);
     $('hello').textContent = greet();
-    if (!$('homeCat').innerHTML) $('homeCat').innerHTML = Mascot.peek('curious', 92, 20);
     $('todayLine').textContent = done.length
       ? `Сегодня решено: ${done.length} · последняя за ${fmtShort(done[done.length - 1].s)}`
       : records.length ? 'Сегодня ещё не играла' : 'Первая партия впереди';
@@ -131,12 +130,13 @@
     document.querySelectorAll('#levels .chip').forEach(c => c.classList.toggle('on', c.dataset.lv === settings.lv));
     document.querySelectorAll('#kind button').forEach(c => c.classList.toggle('on', c.dataset.k === settings.kind));
     $('kindHint').textContent = KIND_HINT[settings.kind];
-    $('setBat').checked = settings.bat; $('setErr').checked = settings.err; $('setTimer').checked = settings.timer;
+    $('setBat').checked = settings.bat; $('setErr').checked = settings.err; $('setAns').checked = settings.ans; $('setTimer').checked = settings.timer;
   }
   document.querySelectorAll('#levels .chip').forEach(c => (c.onclick = () => { haptic('s'); settings.lv = c.dataset.lv; saveSettings(); renderHome(); }));
   document.querySelectorAll('#kind button').forEach(c => (c.onclick = () => { haptic('s'); settings.kind = c.dataset.k; saveSettings(); renderHome(); }));
   $('setBat').onchange = e => { settings.bat = e.target.checked; saveSettings(); };
   $('setErr').onchange = e => { settings.err = e.target.checked; saveSettings(); };
+  $('setAns').onchange = e => { settings.ans = e.target.checked; saveSettings(); };
   $('setTimer').onchange = e => { settings.timer = e.target.checked; saveSettings(); };
   $('contCard').onclick = () => openGame();
   $('newGame').onclick = () => {
@@ -172,7 +172,6 @@
     sel = -1; undo = []; paused = false; pencil = false;
     $('pencil').classList.remove('on'); $('pad').classList.remove('pen');
     $('gLevel').textContent = LV[game.lv]; $('gKind').textContent = KIND[game.kind].toLowerCase();
-    if (!$('gameCat').innerHTML) $('gameCat').innerHTML = Mascot.peek('calm', 58, 18);
     if (!$('sleepCat').innerHTML) $('sleepCat').innerHTML = Mascot.face('sleepy', 'width:96px');
     buildBoard();
     show('game');
@@ -198,24 +197,21 @@
 
   function render() {
     const cur = game.cur, sv = sel >= 0 ? +cur[sel] : 0;
-    // ошибки: неверная цифра (по решению), цифра, с которой она спорит (по правилам), нарушенная точка
-    const wrong = new Set(), conf = new Set();
-    if (settings.err) {
-      for (let i = 0; i < 81; i++) {
-        const v = +cur[i]; if (!v) continue;
-        if (game.giv[i] !== '1' && v !== +game.sol[i]) wrong.add(i);
-        for (const j of peerCache[i]) if (+cur[j] === v) { conf.add(i); conf.add(j); }
-      }
+    const { cells: bad, dots: badDots } = conflicts(cur);
+    const wrong = new Set();
+    for (let i = 0; i < 81; i++) {
+      const v = +cur[i]; if (!v || game.giv[i] === '1') continue;
+      if ((settings.err && bad.has(i)) || (settings.ans && v !== +game.sol[i])) wrong.add(i);
     }
-    for (const dt of dots) { const a = +cur[dt.a], b = +cur[dt.b]; dt.el.classList.toggle('bad', settings.err && !!a && !!b && !Kropki.ok(a, b, dt.T)); }
+    dots.forEach((dt, k) => dt.el.classList.toggle('bad', settings.err && badDots.has(k)));
     for (let i = 0; i < 81; i++) {
       const d = cells[i], v = +cur[i];
       const inPeer = sel >= 0 && i !== sel && (ROW(i) === ROW(sel) || COL(i) === COL(sel) || BOX(i) === BOX(sel));
       d.classList.toggle('sel', i === sel);
       d.classList.toggle('peer', inPeer);
       d.classList.toggle('err', wrong.has(i));
-      d.classList.toggle('conf', conf.has(i) && !wrong.has(i));
-      d.classList.toggle('same', i !== sel && sv > 0 && v === sv && !wrong.has(i) && !conf.has(i));
+      d.classList.toggle('same', i !== sel && sv > 0 && v === sv && !wrong.has(i));
+      d.classList.toggle('hinted', !!(game.hinted && game.hinted[i]) && !wrong.has(i));
       if (v) { const h = `<span class="v">${v}</span>`; if (d.innerHTML !== h) d.innerHTML = h; }
       else if (game.notes[i]) {
         let h = '<div class="notes">'; for (let n = 1; n <= 9; n++) h += '<i>' + (game.notes[i] & (1 << n) ? n : '') + '</i>'; d.innerHTML = h + '</div>';
@@ -223,7 +219,8 @@
     }
     const pad = $('pad').children;
     for (let n = 1; n <= 9; n++) {
-      let placed = 0; for (let i = 0; i < 81; i++) if (+cur[i] === n) placed++;
+      // считаем только цифры без конфликтов по правилам: неверная не «съедает» остаток
+      let placed = 0; for (let i = 0; i < 81; i++) if (+cur[i] === n && !bad.has(i)) placed++;
       const left = 9 - placed;
       pad[n - 1].innerHTML = n + '<small>' + (left > 0 ? left : '') + '</small>';
       pad[n - 1].classList.toggle('done', left <= 0);
@@ -234,6 +231,13 @@
     $('pzIcon').textContent = paused ? '▶' : '❚❚';
   }
 
+  // конфликты по правилам: повтор в строке/столбце/квадрате и нарушенные точки
+  function conflicts(cur) {
+    const out = new Set(), bd = new Set();
+    for (let i = 0; i < 81; i++) { const v = +cur[i]; if (!v) continue; for (const j of peerCache[i]) if (+cur[j] === v) { out.add(i); break; } }
+    dots.forEach((dt, k) => { const a = +cur[dt.a], b = +cur[dt.b]; if (a && b && !Kropki.ok(a, b, dt.T)) { bd.add(k); out.add(dt.a); out.add(dt.b); } });
+    return { cells: out, dots: bd };
+  }
   const setCur = (i, d) => { game.cur = game.cur.slice(0, i) + d + game.cur.slice(i + 1); };
 
   function put(d) {
@@ -245,10 +249,12 @@
       if (game.cur[sel] !== '0') { undo.pop(); return; }
       game.notes[sel] ^= 1 << d; haptic('s');
     } else {
-      if (+game.cur[sel] === d) { setCur(sel, '0'); }
+      if (+game.cur[sel] === d) { undo.pop(); haptic('s'); return; }
       else {
         setCur(sel, d); game.notes[sel] = 0;
-        if (d !== +game.sol[sel]) { game.mist++; haptic('n', settings.err ? 'error' : 'warning'); }
+        if (game.hinted) game.hinted[sel] = 0;
+        const clash = conflicts(game.cur).cells.has(sel) || (settings.ans && d !== +game.sol[sel]);
+        if (clash) { if (settings.err || settings.ans) game.mist++; haptic('n', 'warning'); }
         else {
           // убрать эту пометку у соседей
           const changed = [];
@@ -282,7 +288,7 @@
       i = empty[(Math.random() * empty.length) | 0];
     }
     undo.push({ i, v: game.cur[i], n: game.notes[i] });
-    setCur(i, game.sol[i]); game.notes[i] = 0; game.hints++; sel = i;
+    setCur(i, game.sol[i]); game.notes[i] = 0; game.hints++; sel = i; (game.hinted = game.hinted || {})[i] = 1;
     render(); cells[i].classList.add('pop'); setTimeout(() => cells[i] && cells[i].classList.remove('pop'), 400);
     haptic('i', 'medium'); saveGame(); checkDone();
   };
@@ -313,6 +319,7 @@
 
   function checkDone() {
     if (game.cur !== game.sol) return;
+    clearTimeout(saveT);
     const g = game; game = null; S.del('cur');
     haptic('n', 'success');
     const prev = records.filter(r => r.l === g.lv && r.k === g.kind);
@@ -326,7 +333,7 @@
       if (best !== null && g.sec < best) words.push('быстрее, чем раньше'); else if (!prev.length) words.push(`первая на уровне «${LV[g.lv].toLowerCase()}»`); else words.push('и не торопилась');
       words.push(rec.b0 && rec.b1 > rec.b0 ? 'и стало чуть легче' : 'ты молодец');
       const fl = ['#A18AA8', '#8EA58C', '#ECB8C2', '#C9BBD0'];
-      const third = best !== null ? `<div><b>${g.sec < best ? '−' + fmtShort(best - g.sec) : fmtShort(best)}</b><small>${g.sec < best ? 'к лучшему' : 'твоё лучшее'}</small></div>` : `<div><b>${g.mist}</b><small>ошибок</small></div>`;
+      const third = best !== null ? `<div><b>${g.sec < best ? '−' + fmtShort(best - g.sec) : fmtShort(best)}</b><small>${g.sec < best ? 'к лучшему' : 'твоё лучшее'}</small></div>` : (settings.err || settings.ans ? `<div><b>${g.mist}</b><small>${plural(g.mist, 'ошибка', 'ошибки', 'ошибок')}</small></div>` : `<div><b>${LV[g.lv].toLowerCase()}</b><small>уровень</small></div>`);
       sheet(`<div class="done"><h3>Готово!</h3>
         <div class="bloom">
           <div class="fl" style="left:0;top:4px">${Mascot.flower(fl[0], 42)}${words[0]}</div>
@@ -335,7 +342,7 @@
           <div class="fl" style="right:0;top:176px">${Mascot.flower(fl[3], 40)}${words[3]}</div>
           <div class="cat">${Mascot.face('happy', 'width:150px;display:block')}${Mascot.paws('width:150px;margin-top:-24px;display:block')}</div>
         </div>
-        <div class="res"><div><b>${fmt(g.sec)}</b><small>время</small></div><div><b>${g.hints}</b><small>подсказок</small></div>${third}</div>
+        <div class="res"><div><b>${fmt(g.sec)}</b><small>время</small></div><div><b>${g.hints}</b><small>${plural(g.hints, 'подсказка', 'подсказки', 'подсказок')}</small></div>${third}</div>
         <button class="btn" id="shMore">Ещё одну</button><button class="btn ghost" id="shEnough">На сегодня хватит</button>
         <button class="link" id="shStats">посмотреть итоги</button></div>`, () => show('home'));
       $('shMore').onclick = () => { closeSheet(); show('home'); startNew(); };
@@ -364,10 +371,10 @@
     const lvRs = rs.filter(r => r.l === statsLevel);
     const best = Math.min(...lvRs.map(r => r.s));
     const clean = Math.round(rs.filter(r => !r.h).length / rs.length * 100);
-    let h = `<div class="peek" style="margin-top:50px">${Mascot.peek('happy', 70, 10)}<div class="kpis">
+    let h = `<div class="kpis">
       <div class="kpi"><b>${rs.length}</b><small>решено</small></div>
-      <div class="kpi"><b>${fmtShort(best)}</b><small>лучшее, ${LV[statsLevel].toLowerCase()}</small></div>
-      <div class="kpi"><b>${clean}%</b><small>без подсказок</small></div></div></div>`;
+      <div class="kpi"><b>${fmtShort(best)}</b><small>рекорд · ${LV[statsLevel].toLowerCase()}</small></div>
+      <div class="kpi"><b>${clean}%</b><small>без подсказок</small></div></div>`;
 
     h += `<div class="card"><div class="row"><h3>Время на решение</h3><span class="note">мин:сек</span></div>
       <div class="minichips">${LV_ORDER.filter(l => counts[l]).map(l => `<span data-l="${l}" class="${l === statsLevel ? 'on' : ''}">${LV[l]}</span>`).join('')}</div>

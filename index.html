@@ -7,7 +7,7 @@
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800;900&family=Caveat:wght@700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 <!-- фактура мелка для Сливки -->
@@ -24,8 +24,7 @@
   <h2>Судоку<br>с т<span class="ring"></span>чками</h2>
   <div class="sub" id="todayLine"></div>
 
-  <div class="peek" style="margin-top:58px">
-    <span id="homeCat"></span>
+  <div style="margin-top:18px">
     <div class="cont hidden" id="contCard">
       <div><b>Продолжить</b><small id="contInfo"></small></div>
       <div class="go">›</div>
@@ -52,7 +51,8 @@
   <div class="card">
     <div class="lbl">Настройки</div>
     <label class="tgl"><span>Спрашивать батарейку до и после игры</span><input type="checkbox" id="setBat"><i></i></label>
-    <label class="tgl"><span>Подсвечивать ошибки</span><input type="checkbox" id="setErr"><i></i></label>
+    <label class="tgl"><span>Подсвечивать конфликты<small>повтор цифры или точка, правило которой нарушено</small></span><input type="checkbox" id="setErr"><i></i></label>
+    <label class="tgl"><span>Сверять с ответом<small>строже: красным сразу любая неверная цифра</small></span><input type="checkbox" id="setAns"><i></i></label>
     <label class="tgl"><span>Показывать таймер</span><input type="checkbox" id="setTimer"><i></i></label>
   </div>
 </section>
@@ -63,13 +63,13 @@
     <div class="lv"><span id="gLevel"></span><b id="gKind"></b></div>
     <button class="timer" id="pauseBtn"><span id="timer">00:00</span><span class="pz" id="pzIcon">❚❚</span></button>
   </div>
-  <div class="peek" style="margin-top:40px">
-    <span id="gameCat"></span>
+  <div class="boardpos">
     <div class="boardwrap">
       <div class="board" id="board"></div>
       <div class="paused hidden" id="paused"><span id="sleepCat"></span><b>пауза</b><button class="btn small" id="resume">Продолжить</button></div>
     </div>
   </div>
+  <div class="controls">
   <div class="tools">
     <button class="tool" id="undo"><span class="ic">↶</span>назад</button>
     <button class="tool" id="erase"><span class="ic">⌫</span>стереть</button>
@@ -77,6 +77,7 @@
     <button class="tool" id="hint"><span class="ic">?<span class="badge hidden" id="hintBadge"></span></span>подсказка</button>
   </div>
   <div class="pad" id="pad"></div>
+  </div>
 </section>
 
 <!-- Статистика -->
@@ -114,18 +115,18 @@
     <div class="legend">
       <span><i class="lg" style="background:var(--sel-bg);box-shadow:inset 0 0 0 2px var(--sel)">5</i>клетка, где ты сейчас</span>
       <span><i class="lg" style="background:var(--peer)">&nbsp;</i>её строка, столбец и квадрат</span>
-      <span><i class="lg"><span style="width:21px;height:21px;border-radius:50%;box-shadow:0 0 0 1.8px var(--same);display:grid;place-items:center">7</span></i>такие же цифры</span>
-      <span><i class="lg" style="background:var(--err-bg);color:var(--err);text-decoration:underline wavy var(--err)">3</i>ошибка</span>
-      <span><i class="lg"><span style="width:21px;height:21px;border-radius:50%;box-shadow:0 0 0 1.8px var(--err);color:var(--err);display:grid;place-items:center">3</span></i>цифра, с которой ошибка спорит</span>
+      <span><i class="lg" style="color:var(--same);font-weight:900">7</i>такие же цифры, как в выбранной клетке</span>
+      <span><i class="lg" style="background:var(--err-bg);color:var(--err)">3</i>конфликт: такая цифра уже есть рядом или нарушена точка</span>
       <span><i class="lg"><span class="d b" style="position:static;transform:none;background:var(--err)"></span></i>точка, правило которой нарушено</span>
+      <span><i class="lg" style="color:var(--accent);font-weight:700">2</i>цифра из подсказки</span>
       <span><i class="lg" style="font-weight:900">4</i>цифра, данная с начала</span>
       <span><i class="lg" style="font-weight:500;color:var(--mine)">4</i>цифра, которую вписала ты</span>
     </div>
-    <p class="hint">Подсветку ошибок можно выключить в настройках на главной.</p>
+    <p class="hint">Цифры, данные с начала, никогда не краснеют: краснеет то, что вписала ты. Подсветку можно выключить в настройках на главной.</p>
   </div>
   <div class="card">
     <h3>Удобства</h3>
-    <p>Карандаш ставит маленькие пометки. Когда вписываешь верную цифру, такая же пометка сама убирается из строки, столбца и квадрата. Игра сохраняется сама, можно закрыть и вернуться.</p>
+    <p>Кнопка «пометки» ставит маленькие цифры-кандидаты. Когда вписываешь верную цифру, такая же пометка сама убирается из строки, столбца и квадрата. Игра сохраняется сама, можно закрыть и вернуться.</p>
   </div>
 </section>
 
@@ -137,8 +138,8 @@
 
 <div class="sheet-bg hidden" id="sheet"><div class="sheet" id="sheetBody"></div></div>
 </div>
-<script src="kropki.js?v=3"></script>
-<script src="mascot.js?v=3"></script>
-<script src="app.js?v=3"></script>
+<script src="kropki.js?v=5"></script>
+<script src="mascot.js?v=5"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>
