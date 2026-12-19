@@ -173,7 +173,7 @@
   }
 
   // ---------- игра ----------
-  let sel = -1, pencil = false, undo = [], paused = false, cells = [], dots = [], peerCache = [];
+  let sel = -1, pencil = false, undo = [], paused = false, cells = [], dots = [], gaps = [], peerCache = [];
   for (let i = 0; i < 81; i++) peerCache[i] = peers(i);
 
   function openGame(fresh) {
@@ -200,6 +200,11 @@
     const dot = (t, x, y, a, c2) => { const s = document.createElement('span'); s.className = 'd ' + t; s.style.left = x * 100 + '%'; s.style.top = y * 100 + '%'; b.appendChild(s); dots.push({ el: s, a, b: c2, T: t === 'w' ? 0 : 1 }); };
     for (let r = 0; r < 9; r++) for (let c = 0; c < 8; c++) { const t = game.h[r * 8 + c]; if (t !== '.') dot(t, (c + 1) / 9, (r + 0.5) / 9, r * 9 + c, r * 9 + c + 1); }
     for (let r = 0; r < 8; r++) for (let c = 0; c < 9; c++) { const t = game.v[r * 9 + c]; if (t !== '.') dot(t, (c + 0.5) / 9, (r + 1) / 9, r * 9 + c, r * 9 + c + 9); }
+    gaps = [];
+    if (game.kind === 'all') {
+      for (let r = 0; r < 9; r++) for (let c = 0; c < 8; c++) if (game.h[r * 8 + c] === '.') gaps.push([r * 9 + c, r * 9 + c + 1]);
+      for (let r = 0; r < 8; r++) for (let c = 0; c < 9; c++) if (game.v[r * 9 + c] === '.') gaps.push([r * 9 + c, r * 9 + c + 9]);
+    }
     const p = $('pad'); p.innerHTML = '';
     for (let d = 1; d <= 9; d++) { const btn = document.createElement('button'); btn.onclick = () => put(d); p.appendChild(btn); }
   }
@@ -246,6 +251,8 @@
     const out = new Set(), bd = new Set();
     for (let i = 0; i < 81; i++) { const v = +cur[i]; if (!v) continue; for (const j of peerCache[i]) if (+cur[j] === v) { out.add(i); break; } }
     dots.forEach((dt, k) => { const a = +cur[dt.a], b = +cur[dt.b]; if (a && b && !Kropki.ok(a, b, dt.T)) { bd.add(k); out.add(dt.a); out.add(dt.b); } });
+    // в виде «все точки» пустой стык — тоже правило: соседние цифры не подряд и не вдвое
+    gaps.forEach(([i, j]) => { const a = +cur[i], b = +cur[j]; if (a && b && !Kropki.ok(a, b, 2)) { out.add(i); out.add(j); } });
     return { cells: out, dots: bd };
   }
   const setCur = (i, d) => { game.cur = game.cur.slice(0, i) + d + game.cur.slice(i + 1); };
